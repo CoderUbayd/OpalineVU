@@ -44,6 +44,8 @@ final class SABRFetcher {
     let url: URL
     let ustreamerConfig: Data
     let identity: SABRIdentity
+    /// Contexts the server handed out, returned on every later request.
+    let contexts = SABRContextStore()
 
     /// Guards everything below; requests run concurrently, one per segment,
     /// and audio and video are routinely in flight together.
@@ -54,6 +56,8 @@ final class SABRFetcher {
     private var backoffUntil = Date.distantPast
     private var requestNumber = 0
     private var stopped = false
+    /// Whether a refused token has been reported for this session already.
+    private var attestationReported = false
 
     init(
         transport: HTTPTransport,
@@ -103,7 +107,7 @@ final class SABRFetcher {
         _ request: SABRSegmentRequest,
         completion: @escaping (Result<Data, Error>) -> Void
     ) {
-        let collector = SABRSegmentCollector(request: request)
+        let collector = SABRSegmentCollector(request: request, contexts: contexts)
         let started = Date()
         transport.stream(httpRequest(for: request), cancellationToken: nil) { [weak self] chunk in
             self?.consume(chunk, with: collector)
@@ -160,6 +164,7 @@ final class SABRFetcher {
         }
         guard let data = collector.segment else {
             AppLog.hls("sabr \(collector.noMediaLine)")
+            reportRefusedAttestation(status: collector.protectionStatus)
             completion(.failure(SABRError.stalled))
             return
         }
@@ -168,6 +173,28 @@ final class SABRFetcher {
             "sabr \(collector.label) -> \(data.count)B of \(collector.received)B in \(ms)ms"
         )
         completion(.success(data))
+    }
+
+    /// A response that withholds media while protection is still pending means
+    /// the token this session carries was not accepted. Dropping it from the
+    /// cache (and the provider's) makes the next resolve mint a fresh one
+    /// instead of reusing the refused token for up to half an hour.
+    private func reportRefusedAttestation(status: Int?) {
+        guard let status, status >= 2, identity.poToken != nil,
+              let binding = identity.client.attestationBinding else {
+            return
+        }
+        lock.lock()
+        let alreadyReported = attestationReported
+        attestationReported = true
+        lock.unlock()
+        guard !alreadyReported else {
+            return
+        }
+        AppLog.poToken("status \(status) without media: dropping pot for \(binding)")
+        RemotePoTokenService.shared.invalidateToken(
+            identifier: binding, client: identity.client.name
+        )
     }
 
     private func apply(_ policy: SABRPolicy?) {
@@ -219,7 +246,8 @@ final class SABRFetcher {
                     held: state.held,
                     isInit: request.isInit,
                     playerMs: request.timeMs,
-                    playbackCookie: state.cookie
+                    playbackCookie: state.cookie,
+                    sabrContexts: contexts.streamerFields
                 ),
                 identity: identity
             ),

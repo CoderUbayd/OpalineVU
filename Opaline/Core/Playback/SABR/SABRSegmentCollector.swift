@@ -30,6 +30,10 @@ final class SABRSegmentCollector {
     /// Every part type the response carried, in order — the only way to see
     /// what the server answered with when it answers without media.
     private(set) var seenTypes: [Int] = []
+    /// The last `STREAM_PROTECTION_STATUS`: 1 OK, 2 attestation pending,
+    /// 3 attestation required.
+    private(set) var protectionStatus: Int?
+    private let contexts: SABRContextStore?
 
     var label: String {
         let kind = request.isInit ? "init" : "\(request.sequence)"
@@ -57,8 +61,9 @@ final class SABRSegmentCollector {
         "\(label): no media in \(received)B, parts \(seenTypes)"
     }
 
-    init(request: SABRSegmentRequest) {
+    init(request: SABRSegmentRequest, contexts: SABRContextStore? = nil) {
         self.request = request
+        self.contexts = contexts
     }
 
     /// Whether a served header is the track that was asked for. A request
@@ -104,6 +109,7 @@ final class SABRSegmentCollector {
         case .streamProtectionStatus:
             // 1 = OK, 2 = attestation pending, 3 = attestation required.
             let status = Protobuf.parse(part.payload).number(1) ?? 0
+            protectionStatus = status
             if status >= 2 {
                 AppLog.hls("sabr stream protection status: \(status)")
             }
@@ -112,6 +118,10 @@ final class SABRSegmentCollector {
             AppLog.hls("sabr error: fields=\(fields.keys.sorted())")
             failure = SABRError.server("server rejected the request")
             isDone = true
+        case .sabrContextUpdate:
+            contexts?.apply(update: part.payload)
+        case .sabrContextSendingPolicy:
+            contexts?.apply(policy: part.payload)
         case .reloadPlayerResponse:
             failure = SABRError.server("player response expired")
             isDone = true

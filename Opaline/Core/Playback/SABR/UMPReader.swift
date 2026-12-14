@@ -33,6 +33,7 @@ enum UMPPartType: Int {
     case requestCancellationPolicy = 53
     case sabrContextUpdate = 57
     case streamProtectionStatus = 58
+    case sabrContextSendingPolicy = 59
     case endOfTrack = 62
 }
 

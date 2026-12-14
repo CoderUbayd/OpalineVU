@@ -49,6 +49,8 @@ enum SABRRequest {
         let isInit: Bool
         let playerMs: Int
         let playbackCookie: Data?
+        /// `sabrContexts`/`unsentSabrContexts`, from `SABRContextStore`.
+        var sabrContexts = Data()
     }
 
     /// The first request of a session.
@@ -79,7 +81,7 @@ enum SABRRequest {
         body += Protobuf.bytes(16, formatId(audio))
         body += Protobuf.bytes(17, formatId(video))
         body += Protobuf.bytes(
-            19, streamerContext(playbackCookie: playbackCookie, identity: identity)
+            19, streamerContext(playbackCookie, identity)
         )
         return body
     }
@@ -125,7 +127,7 @@ enum SABRRequest {
         body += Protobuf.bytes(17, formatId(video))
         body += Protobuf.bytes(
             19,
-            streamerContext(playbackCookie: state.playbackCookie, identity: identity)
+            streamerContext(state.playbackCookie, identity, state.sabrContexts)
         )
         return body
     }
@@ -171,7 +173,7 @@ enum SABRRequest {
     }
 
     private static func streamerContext(
-        playbackCookie: Data?, identity: SABRIdentity
+        _ playbackCookie: Data?, _ identity: SABRIdentity, _ sabrContexts: Data = Data()
     ) -> Data {
         var context = Protobuf.bytes(1, identity.client.sabrClientInfo())
         if let poToken = identity.poToken, !poToken.isEmpty {
@@ -180,6 +182,6 @@ enum SABRRequest {
         if let playbackCookie, !playbackCookie.isEmpty {
             context += Protobuf.bytes(3, playbackCookie)
         }
-        return context
+        return context + sabrContexts
     }
 }
