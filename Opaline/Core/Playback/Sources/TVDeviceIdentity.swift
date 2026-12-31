@@ -22,6 +22,14 @@ enum TVDeviceIdentity {
         return generated
     }
 
+    /// Forgets the id; the next read makes up a new one. For an id whose
+    /// tokens the stream server keeps refusing.
+    static func rotate() {
+        UserDefaults.standard.removeObject(
+            forKey: UserDefaultsKeys.Playback.livingRoomPoTokenId
+        )
+    }
+
     /// Nine random bytes, base64 — exactly twelve characters, no padding.
     private static func generate() -> String {
         var bytes = [UInt8](repeating: 0, count: 9)

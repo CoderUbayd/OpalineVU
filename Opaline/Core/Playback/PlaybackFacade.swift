@@ -166,6 +166,32 @@ extension PlaybackFacade {
               let apiClient = currentApiClient else {
             return false
         }
+        // The source is fine, its token was not: the same step gets another go
+        // without spending the budget. `AttestationRecovery` caps how often.
+        let isTokenRetry = AttestationRecovery.shared.takeFreshTokenRetry()
+        if isTokenRetry {
+            AppLog.player("recovery: retrying under a fresh token")
+        } else if !spendRecoveryAttempt() {
+            return false
+        }
+        // Once for a URL that simply expired; the second time the step itself
+        // is failing, so the video goes to the next step in the user's chain.
+        guard !isTokenRetry, recoveryAttempts > 1, let chain = activeChain else {
+            start(
+                videoId: videoId,
+                apiClient: apiClient,
+                cancellationToken: cancellationToken,
+                statusKey: "player.status.refreshing"
+            )
+            return true
+        }
+        context?.updateStatusLabel("player.status.refreshing".localized)
+        advanceChain(chain, videoId: videoId, cancellationToken: cancellationToken)
+        return true
+    }
+
+    /// Counts one mid-playback failure; `false` once the budget is gone.
+    private func spendRecoveryAttempt() -> Bool {
         if let last = lastRecoveryAt,
            Date().timeIntervalSince(last) > Self.recoveryStreakWindow {
             recoveryAttempts = 0
@@ -177,19 +203,6 @@ extension PlaybackFacade {
             return false
         }
         AppLog.player("recovery attempt \(recoveryAttempts)")
-        // Once for a URL that simply expired; the second time the step itself
-        // is failing, so the video goes to the next step in the user's chain.
-        guard recoveryAttempts > 1, let chain = activeChain else {
-            start(
-                videoId: videoId,
-                apiClient: apiClient,
-                cancellationToken: cancellationToken,
-                statusKey: "player.status.refreshing"
-            )
-            return true
-        }
-        context?.updateStatusLabel("player.status.refreshing".localized)
-        advanceChain(chain, videoId: videoId, cancellationToken: cancellationToken)
         return true
     }
 

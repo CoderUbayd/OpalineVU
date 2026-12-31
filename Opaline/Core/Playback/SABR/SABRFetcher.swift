@@ -54,6 +54,7 @@ final class SABRFetcher {
     private var backoffUntil = Date.distantPast
     private var requestNumber = 0
     private var stopped = false
+    private var hasReportedRefusal = false
 
     init(
         transport: HTTPTransport,
@@ -160,6 +161,7 @@ final class SABRFetcher {
         }
         guard let data = collector.segment else {
             AppLog.hls("sabr \(collector.noMediaLine)")
+            reportRefusal(collector)
             completion(.failure(SABRError.stalled))
             return
         }
@@ -168,6 +170,26 @@ final class SABRFetcher {
             "sabr \(collector.label) -> \(data.count)B of \(collector.received)B in \(ms)ms"
         )
         completion(.success(data))
+    }
+
+    /// Media withheld with protection pending is a refused token — unless the
+    /// server also named a backoff, which only means "not yet".
+    private func reportRefusal(_ collector: SABRSegmentCollector) {
+        guard collector.protectionStatus >= 2, (collector.policy?.backoffMs ?? 0) == 0 else {
+            return
+        }
+        lock.lock()
+        let isFirst = !hasReportedRefusal && !stopped
+        hasReportedRefusal = true
+        lock.unlock()
+        guard isFirst else {
+            return
+        }
+        AttestationRecovery.shared.tokenRefused(
+            by: identity.client,
+            status: collector.protectionStatus,
+            tokenBytes: identity.poToken?.count ?? 0
+        )
     }
 
     private func apply(_ policy: SABRPolicy?) {

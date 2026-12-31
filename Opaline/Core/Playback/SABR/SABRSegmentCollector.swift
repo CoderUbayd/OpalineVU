@@ -25,6 +25,8 @@ final class SABRSegmentCollector {
     private(set) var isDone = false
     private(set) var failure: Error?
     private(set) var policy: SABRPolicy?
+    /// 1 = OK, 2 = attestation pending, 3 = attestation required.
+    private(set) var protectionStatus = 0
     /// What was collected, for the next request to acknowledge.
     private(set) var deliveredRange: SABRBufferedRange?
     /// Every part type the response carried, in order — the only way to see
@@ -102,8 +104,8 @@ final class SABRSegmentCollector {
     private func handleDirective(_ part: UMPPart) {
         switch UMPPartType(rawValue: part.type) {
         case .streamProtectionStatus:
-            // 1 = OK, 2 = attestation pending, 3 = attestation required.
             let status = Protobuf.parse(part.payload).number(1) ?? 0
+            protectionStatus = status
             if status >= 2 {
                 AppLog.hls("sabr stream protection status: \(status)")
             }

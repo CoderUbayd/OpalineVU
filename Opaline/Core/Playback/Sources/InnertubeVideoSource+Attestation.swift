@@ -21,7 +21,9 @@ extension InnertubeVideoSource {
                 completion(nil)
                 return
             }
-            self?.sabrPoToken = SABRDelivery.decodeConfig(token)
+            let decoded = SABRDelivery.decodeConfig(token)
+            AppLog.poToken("streaming under a \(decoded?.count ?? 0)B token")
+            self?.sabrPoToken = decoded
             completion(token)
         }
     }
