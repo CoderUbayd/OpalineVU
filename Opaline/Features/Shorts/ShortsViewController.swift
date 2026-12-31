@@ -137,6 +137,7 @@ final class ShortsViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        StatusBarCover.set(true, in: view.window)
         // The first page's cell only exists after layout — without this the
         // player has nothing to attach to and the seed short never starts.
         collectionView.layoutIfNeeded()
@@ -145,6 +146,7 @@ final class ShortsViewController: UIViewController {
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        StatusBarCover.set(false, in: view.window)
         visibleNavigationController?
             .setNavigationBarHidden(false, animated: animated)
         setTabBarDark(false)

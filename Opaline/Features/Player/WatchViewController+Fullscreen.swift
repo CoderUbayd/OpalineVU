@@ -18,6 +18,7 @@ extension WatchViewController {
             updateQueueBar()
             setNeedsStatusBarAppearanceUpdate()
             setNeedsUpdateOfHomeIndicatorAutoHidden()
+            StatusBarCover.set(Self.hidesStatusBarInFullscreen, in: window)
         }
         guard animated else {
             playerView.frame = window.bounds
@@ -68,6 +69,7 @@ extension WatchViewController {
         // arrives half a second late and shoves the settled layout down.
         isLeavingFullscreen = true
         setNeedsStatusBarAppearanceUpdate()
+        StatusBarCover.set(false, in: window)
         let target = snap.superview.convert(snap.frame, to: window)
         guard animated else {
             restoreFromFullscreen(playerView: playerView, snapshot: snap)
